@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 語音指令辨識</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f4f7fb;
+            --panel: #ffffff;
+            --ink: #172033;
+            --muted: #617086;
+            --line: #dce4ef;
+            --blue: #2563eb;
+            --blue-dark: #1d4ed8;
+            --green: #0f9f6e;
+            --red: #dc2626;
+            --shadow: 0 18px 45px rgba(24, 39, 75, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: "Microsoft JhengHei UI", "Noto Sans TC", Arial, sans-serif;
+        }
+
+        .app-shell {
+            width: min(1080px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 32px 0;
+        }
+
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            padding: 24px;
+            background: #1f2937;
+            color: #fff;
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+        }
+
+        h1 {
+            margin: 0;
+            font-size: clamp(26px, 4vw, 42px);
+            letter-spacing: 0;
+        }
+
+        .subtitle {
+            margin: 8px 0 0;
+            color: #cbd5e1;
+            line-height: 1.65;
+        }
+
+        .status-pill {
+            flex: 0 0 auto;
+            min-width: 132px;
+            padding: 10px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 999px;
+            color: #dbeafe;
+            text-align: center;
+            font-weight: 700;
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: 1.15fr 0.85fr;
+            gap: 18px;
+            margin-top: 18px;
+        }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+            padding: 22px;
+        }
+
+        .panel h2 {
+            margin: 0;
+            font-size: 18px;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 18px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            border: 0;
+            border-radius: 8px;
+            padding: 12px 18px;
+            background: var(--blue);
+            color: #fff;
+            cursor: pointer;
+            font: inherit;
+            font-weight: 700;
+        }
+
+        button:hover {
+            background: var(--blue-dark);
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            background: #94a3b8;
+        }
+
+        .model-url {
+            min-width: min(100%, 460px);
+            flex: 1 1 280px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 12px 14px;
+            color: var(--ink);
+            font: inherit;
+        }
+
+        .meter {
+            display: grid;
+            gap: 12px;
+            margin-top: 22px;
+        }
+
+        .prediction {
+            display: grid;
+            grid-template-columns: minmax(88px, 130px) 1fr 54px;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .label {
+            font-weight: 700;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .bar {
+            height: 12px;
+            overflow: hidden;
+            background: #e7edf6;
+            border-radius: 999px;
+        }
+
+        .bar span {
+            display: block;
+            width: 0;
+            height: 100%;
+            background: var(--blue);
+            border-radius: inherit;
+            transition: width 160ms ease, background-color 160ms ease;
+        }
+
+        .score {
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+        }
+
+        .hint-list {
+            display: grid;
+            gap: 12px;
+            margin: 18px 0 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .hint-list li {
+            padding: 12px 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            color: var(--muted);
+            line-height: 1.55;
+        }
+
+        .log {
+            min-height: 138px;
+            margin-top: 18px;
+            padding: 14px;
+            border-radius: 8px;
+            background: #f8fafc;
+            color: var(--muted);
+            line-height: 1.7;
+            white-space: pre-line;
+        }
+
+        @media (max-width: 820px) {
+            .topbar {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+
+            .status-pill {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="app-shell">
+        <section class="topbar">
+            <div>
+                <h1>AI 語音指令辨識</h1>
+                <p class="subtitle">載入 Teachable Machine 語音模型後，即時顯示每個指令的信心分數。</p>
+            </div>
+            <div id="status" class="status-pill">尚未啟動</div>
+        </section>
+
+        <section class="workspace">
+            <div class="panel">
+                <h2>模型監聽</h2>
+                <div class="control-row">
+                    <input
+                        id="model-url"
+                        class="model-url"
+                        type="url"
+                        value="https://teachablemachine.withgoogle.com/models/3BXfB74gr/"
+                        aria-label="Teachable Machine 模型網址"
+                    >
+                    <button id="start-button" type="button">開始辨識</button>
+                </div>
+                <div id="label-container" class="meter"></div>
+            </div>
+
+            <aside class="panel">
+                <h2>使用狀態</h2>
+                <ul class="hint-list">
+                    <li>第一次啟動時，瀏覽器會詢問麥克風權限。</li>
+                    <li>分數高於 80% 的指令會以綠色標示，方便快速確認。</li>
+                    <li>若要替換模型，貼上新的 Teachable Machine 模型網址再按開始。</li>
+                </ul>
+                <div id="log" class="log">等待啟動。</div>
+            </aside>
+        </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js"></script>
+
+    <script>
+        const startButton = document.getElementById("start-button");
+        const statusBadge = document.getElementById("status");
+        const labelContainer = document.getElementById("label-container");
+        const modelUrlInput = document.getElementById("model-url");
+        const logBox = document.getElementById("log");
+
+        let recognizer = null;
+
+        function normalizeModelUrl(url) {
+            return url.endsWith("/") ? url : `${url}/`;
+        }
+
+        function setStatus(text, tone = "idle") {
+            statusBadge.textContent = text;
+            statusBadge.style.color = tone === "error" ? "#fecaca" : "#dbeafe";
+        }
+
+        function writeLog(message) {
+            const time = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+            logBox.textContent = `[${time}] ${message}`;
+        }
+
+        async function createModel(baseUrl) {
+            const checkpointURL = `${baseUrl}model.json`;
+            const metadataURL = `${baseUrl}metadata.json`;
+
+            const speechRecognizer = speechCommands.create(
+                "BROWSER_FFT",
+                undefined,
+                checkpointURL,
+                metadataURL
+            );
+            await speechRecognizer.ensureModelLoaded();
+            return speechRecognizer;
+        }
+
+        function renderLabels(labels) {
+            labelContainer.innerHTML = "";
+
+            labels.forEach((label) => {
+                const row = document.createElement("div");
+                row.className = "prediction";
+                row.innerHTML = `
+                    <div class="label" title="${label}">${label}</div>
+                    <div class="bar"><span></span></div>
+                    <div class="score">0%</div>
+                `;
+                labelContainer.appendChild(row);
+            });
+        }
+
+        function updatePredictions(labels, scores) {
+            labels.forEach((label, index) => {
+                const row = labelContainer.children[index];
+                const score = Math.round(scores[index] * 100);
+                const bar = row.querySelector(".bar span");
+                const scoreText = row.querySelector(".score");
+
+                bar.style.width = `${score}%`;
+                bar.style.backgroundColor = score >= 80 ? "var(--green)" : "var(--blue)";
+                scoreText.textContent = `${score}%`;
+            });
+        }
+
+        async function init() {
+            try {
+                startButton.disabled = true;
+                setStatus("載入中");
+                writeLog("正在載入模型。");
+
+                if (recognizer) {
+                    recognizer.stopListening();
+                }
+
+                recognizer = await createModel(normalizeModelUrl(modelUrlInput.value.trim()));
+                const labels = recognizer.wordLabels();
+                renderLabels(labels);
+
+                recognizer.listen((result) => {
+                    updatePredictions(labels, result.scores);
+                }, {
+                    includeSpectrogram: true,
+                    probabilityThreshold: 0.75,
+                    invokeCallbackOnNoiseAndUnknown: true,
+                    overlapFactor: 0.5
+                });
+
+                setStatus("監聽中");
+                writeLog(`模型已啟動，共 ${labels.length} 個指令。`);
+                startButton.textContent = "重新載入";
+                startButton.disabled = false;
+            } catch (error) {
+                setStatus("啟動失敗", "error");
+                writeLog(`啟動失敗：${error.message}`);
+                startButton.disabled = false;
+            }
+        }
+
+        startButton.addEventListener("click", init);
+    </script>
+</body>
+</html>
